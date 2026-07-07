@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quran Khatma Tracker</title>
+    
+    <!-- 1. FIREBASE DATABASE SCRIPTS -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+
+    <!-- 2. CSS STYLES (Your Design) -->
+    <style>
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background-color: #f4f6f8;
+            margin: 0;
+            padding: 0;
+            color: #333;
+        }
+        header {
+            background: #ffffff;
+            padding: 15px;
+            text-align: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+        .container {
+            max-width: 700px;
+            margin: 30px auto;
+            padding: 0 15px;
+        }
+        .campaign-card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            margin-bottom: 20px;
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 15px;
+        }
+        .stat-box {
+            background: #f8f9fa;
+            padding: 10px;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+        .stat-box strong { display: block; color: #666; margin-bottom: 4px; }
+        .status-badge { color: #d97706; font-weight: bold; }
+        .table-container {
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            overflow: hidden;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th, td {
+            padding: 12px 15px;
+            border-bottom: 1px solid #eee;
+            text-align: left;
+        }
+        th { background: #fafafa; color: #666; }
+        .btn-take {
+            background: #10b981;
+            color: white;
+            border: none;
+            padding: 6px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        .btn-take:hover { background: #059669; }
+        .completed-text { color: #10b981; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <!-- 3. HTML (Your Website Structure) -->
+    <header>
+        <h2>Quran Khatma Tracker</h2>
+    </header>
+
+    <main class="container">
+        <section class="campaign-card">
+            <h1>Weekly Khatma Dashboard</h1>
+            <p>Select a Juz' below to join us in completing this week's recitation.</p>
+            
+            <div class="stats-grid">
+                <div class="stat-box"><strong>Completed Juz'</strong><span id="stat-completed">0/30</span></div>
+                <div class="stat-box"><strong>Active Readers</strong><span id="stat-readers">0/30</span></div>
+                <div class="stat-box"><strong>Status</strong><span class="status-badge">In Progress</span></div>
+            </div>
+        </section>
+
+        <section class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Juz'</th>
+                        <th>Reader Name</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="juzTableBody">
+                    <!-- Loaded dynamically via Database -->
+                </tbody>
+            </table>
+        </section>
+    </main>
+
+    <!-- 4. JAVASCRIPT (Your Website Logic) -->
+    <script>
+        // ==========================================
+        // YOUR LIVE FIREBASE CONFIG KEYS ADDED! 🎉
+        // ==========================================
+        const firebaseConfig = {
+            apiKey: "AIzaSyCWWQ7R1ZCc6gydNmT6B-ou7Vf3TpoDJM4",
+            authDomain: "khatma-tracker.firebaseapp.com",
+            projectId: "khatma-tracker",
+            storageBucket: "khatma-tracker.firebasestorage.app",
+            messagingSenderId: "549841602872",
+            appId: "1:549841602872:web:e89504a48a15fac2d6d9cd"
+        };
+
+        // Initialize connection to Firebase Cloud
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+        const tableBody = document.getElementById('juzTableBody');
+
+        // Real-time listener: Updates everyone's screen instantly when data changes
+        db.collection("juzList").orderBy("id").onSnapshot((snapshot) => {
+            
+            // Auto-create 30 clean Juz documents if database is running for the very first time
+            if (snapshot.empty) {
+                for (let i = 1; i <= 30; i++) {
+                    let docId = String(i).padStart(2, '0');
+                    db.collection("juzList").doc(docId).set({
+                        id: docId,
+                        reader: "",
+                        status: "Available"
+                    });
+                }
+                return;
+            }
+
+            tableBody.innerHTML = "";
+            let completedCount = 0;
+
+            snapshot.forEach((doc) => {
+                const juz = doc.data();
+                const row = document.createElement('tr');
+                
+                let actionContent = juz.status === "Available" 
+                    ? `<button class="btn-take" onclick="claimJuz('${juz.id}')">Take this Juz'</button>`
+                    : `<span class="completed-text">✓ Completed</span>`;
+                
+                if (juz.status === "Completed") completedCount++;
+
+                row.innerHTML = `
+                    <td><strong>Juz' ${juz.id}</strong></td>
+                    <td>${juz.reader || '<em>Available for allocation</em>'}</td>
+                    <td>${actionContent}</td>
+                `;
+                tableBody.appendChild(row);
+            });
+
+            // Update global dashboard tracking stats live
+            document.getElementById('stat-completed').innerText = `${completedCount}/30`;
+            document.getElementById('stat-readers').innerText = `${completedCount}/30`;
+        });
+
+        // Saves the user's name directly into the cloud database
+        function claimJuz(id) {
+            const name = prompt(`Enter your name to claim Juz' ${id}:`);
+            if (name && name.trim() !== "") {
+                db.collection("juzList").doc(id).update({
+                    reader: name,
+                    status: "Completed"
+                });
+            }
+        }
+    </script>
+</body>
+</html>
